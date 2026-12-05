@@ -35,7 +35,6 @@ const (
 // Session data, can be any data, there are reserved keywords used by the storage data
 // SessionIDKey Is the key name for the session
 // TimestampKey Is the time that the session should expire
-//
 type Session map[string]interface{}
 
 func NewSession() Session {
@@ -46,7 +45,9 @@ func NewSession() Session {
 // session.
 func (s Session) ID() string {
 	if sessionIDStr, ok := s[SessionIDKey]; ok {
-		return sessionIDStr.(string)
+		if id, ok := sessionIDStr.(string); ok {
+			return id
+		}
 	}
 
 	suuid := uuid.New()
@@ -84,7 +85,9 @@ func (s Session) SessionTimeoutExpiredOrMissing() bool {
 		return true
 	} else if exp == SessionValueName {
 		return false
-	} else if expInt, _ := strconv.Atoi(exp.(string)); int64(expInt) < time.Now().Unix() {
+	} else if expString, ok := exp.(string); !ok {
+		return true
+	} else if expInt, err := strconv.Atoi(expString); err != nil || int64(expInt) < time.Now().Unix() {
 		return true
 	}
 	return false
