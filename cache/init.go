@@ -5,6 +5,7 @@
 package cache
 
 import (
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -27,6 +28,29 @@ func init() {
 		// make sure you aren't trying to use both memcached and redis
 		if revel.Config.BoolDefault("cache.memcached", false) && revel.Config.BoolDefault("cache.redis", false) {
 			cacheLog.Panic("You've configured both memcached and redis, please only include configuration for one cache!")
+		}
+
+		// Use the durable file-backed cache? The directory must be shared
+		// between instances that are expected to see the same copy (for a
+		// two-machine deployment point cache.file.path at a shared mount).
+		if revel.Config.BoolDefault("cache.file", false) {
+			fileDir := revel.Config.StringDefault("cache.file.path", "")
+			if fileDir == "" {
+				fileDir = filepath.Join(revel.BasePath, "cache", "file")
+			}
+			fileCache, err := NewFileCacheWithOptions(fileDir, defaultExpiration,
+				WithMaxEntries(revel.Config.IntDefault("cache.file.max_entries", defaultMaxEntries)),
+				WithMaxBytes(int64(revel.Config.IntDefault("cache.file.max_bytes", int(defaultMaxBytes)))),
+				WithLowWatermarkFraction(defaultLowWatermark),
+			)
+			if err != nil {
+				cacheLog.Panic("Could not initialize file cache at " + fileDir + ": " + err.Error())
+			}
+			if interval := revel.Config.IntDefault("cache.file.cleanup_interval_seconds", 0); interval > 0 {
+				fileCache.StartJanitor(time.Duration(interval) * time.Second)
+			}
+			Instance = fileCache
+			return
 		}
 
 		// Use memcached?
